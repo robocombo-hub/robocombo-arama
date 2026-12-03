@@ -5,6 +5,8 @@
  * - /pages/arama?q=... sonuc sayfasi: filtre, siralama, "daha fazla"
  * - Ekranda gorunen urunlerin fiyat/stok bilgisi Worker (/canli) uzerinden ikas'tan ANLIK dogrulanir
  * Ayarlar: window.RC_ARAMA = { veri, worker, sayfa, stil, populer, fiyatGoster, fiyatListesi }
+ * v2.12: sonuc sayfasinda gorseli dikey (uzun) olan urun karti satiri uzatiyordu (or. 'sarj aleti' aramasi). Gorsel kutusu
+ *       artik her zaman kare; uzun gorsel kutunun icine sigdirilir.
  * v2.11: fiyatListesi ayari (bayi sitesi). Verilirse fiyat dizinden (perakende) HIC gosterilmez; sadece Worker'dan o fiyat
  *       listesiyle anlik gelen fiyat gosterilir (gelene kadar bos). Fiyata gore siralama bu durumda kapali. Perakendede degisiklik yok.
  * v2.9: fiyatGoster ayari (varsayilan true). false yapilirsa (bayi sitesi) sonuclarda fiyat, indirim rozeti ve fiyata gore
@@ -13,7 +15,7 @@
  *       bos birakiyordu ("Lorem ipsum"). Artik govde hazir olana kadar bekler.
  */
 (function(){
-  var V='[akilli-arama] v2.11';
+  var V='[akilli-arama] v2.12';
   if(window.__rcAra && window.__rcAra.dur) window.__rcAra.dur();
   var AYAR=Object.assign({
     veri:'',                       // https://<kullanici>.github.io/robocombo-arama
@@ -590,8 +592,8 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
 .rc-s-izgara{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
 .rc-kart{display:flex;flex-direction:column;text-decoration:none;color:#031c37;background:#fff;border:1px solid #eef0f3;border-radius:10px;overflow:hidden;transition:box-shadow .2s,transform .2s}
 .rc-kart:hover{box-shadow:0 8px 22px rgba(3,28,55,.1);transform:translateY(-2px)}
-.rc-kart-g{position:relative;aspect-ratio:1;background:#f5f6f8;display:flex;align-items:center;justify-content:center}
-.rc-kart-g img{width:100%;height:100%;object-fit:contain;padding:10px}
+.rc-kart-g{position:relative;aspect-ratio:1;background:#f5f6f8;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0}
+.rc-kart-g img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:10px;box-sizing:border-box}
 .rc-kart-g .rc-es{position:absolute;left:8px;top:8px}
 .rc-kart-g .rc-kart-tuk{position:absolute;right:8px;top:8px;background:#000;color:#fff;font-size:12px;padding:3px 7px;border-radius:3px}
 .rc-kart.tukendi img{opacity:.55}
