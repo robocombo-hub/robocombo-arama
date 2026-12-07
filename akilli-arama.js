@@ -5,6 +5,10 @@
  * - /pages/arama?q=... sonuc sayfasi: filtre, siralama, "daha fazla"
  * - Ekranda gorunen urunlerin fiyat/stok bilgisi Worker (/canli) uzerinden ikas'tan ANLIK dogrulanir
  * Ayarlar: window.RC_ARAMA = { veri, worker, sayfa, stil, populer, fiyatGoster, fiyatListesi }
+ * v2.13: (1) Sonuc sayfasindaki Kategori ve Marka filtreleri ilk 10 ile sinirliydi; az urunlu markalar (or. 'drone motorlari'
+ *       aramasinda Masterflight) hic gorunmuyordu. Artik ilk 10'dan sonrasi '+N daha' dugmesiyle acilir; secili filtreler ve
+ *       oneCikan markalar her zaman gorunur. (2) oneCikan ayari (varsayilan ['Masterflight']): ayni grupta ve ayni stok
+ *       durumunda bu markanin urunleri one gecer. Yeni acilan urunlerin satis gecmisi olmadigi icin listenin altinda kaliyordu.
  * v2.12: sonuc sayfasinda gorseli dikey (uzun) olan urun karti satiri uzatiyordu (or. 'sarj aleti' aramasi). Gorsel kutusu
  *       artik her zaman kare; uzun gorsel kutunun icine sigdirilir.
  * v2.11: fiyatListesi ayari (bayi sitesi). Verilirse fiyat dizinden (perakende) HIC gosterilmez; sadece Worker'dan o fiyat
@@ -15,7 +19,7 @@
  *       bos birakiyordu ("Lorem ipsum"). Artik govde hazir olana kadar bekler.
  */
 (function(){
-  var V='[akilli-arama] v2.12';
+  var V='[akilli-arama] v2.13';
   if(window.__rcAra && window.__rcAra.dur) window.__rcAra.dur();
   var AYAR=Object.assign({
     veri:'',                       // https://<kullanici>.github.io/robocombo-arama
@@ -26,9 +30,12 @@
     whatsapp:'https://wa.me/905525507626',
     birlesik:false,                // true: adinda gecmeyen ama o kategorideki urunler 1. gruba katilir
     fiyatGoster:true,              // false: fiyat, indirim rozeti ve fiyat siralamasi gosterilmez
-    fiyatListesi:''                // ikas fiyat listesi kimligi: fiyat sadece bu listeden ANLIK gosterilir (bayi sitesi)
+    fiyatListesi:'',               // ikas fiyat listesi kimligi: fiyat sadece bu listeden ANLIK gosterilir (bayi sitesi)
+    oneCikan:['Masterflight']      // kendi markamiz: ayni grupta one gecer, marka filtresinde hep gorunur
   }, window.RC_ARAMA||{});
   AYAR.veri=String(AYAR.veri||'').replace(/\/$/,''); AYAR.worker=String(AYAR.worker||'').replace(/\/$/,''); AYAR.fiyatGoster=AYAR.fiyatGoster!==false; AYAR.fiyatListesi=/^[0-9a-f-]{36}$/i.test(String(AYAR.fiyatListesi||''))?String(AYAR.fiyatListesi).toLowerCase():'';
+  var ONE=Object.create(null); (Array.isArray(AYAR.oneCikan)?AYAR.oneCikan:[]).forEach(function(m){ m=String(m||'').toLocaleLowerCase('tr').trim(); if(m) ONE[m]=1; });
+  function oneCikanMi(marka){ return ONE[String(marka||'').toLocaleLowerCase('tr').trim()]?1:0; }
   var FIYAT_SIRA=AYAR.fiyatGoster&&!AYAR.fiyatListesi;   /* fiyat listesinde fiyatlar ekranda gorunen urunler icin sonradan gelir: fiyata gore siralanamaz */
   function fiyatVar(p){ return !AYAR.fiyatListesi || !!p.lf; }   /* fiyat listesi modunda: sadece anlik gelen fiyat gosterilir */
 
@@ -379,7 +386,7 @@
         var ba=blok(a), bb=blok(b);
         if(ba!==bb) return ba-bb;
         if(a.g===9) return b.f-a.f;
-        return (b.p.stok-a.p.stok) || (b.p.satis*b.p.fiyat - a.p.satis*a.p.fiyat) || (b.al-a.al);
+        return (b.p.stok-a.p.stok) || (oneCikanMi(b.p.marka)-oneCikanMi(a.p.marka)) || (b.p.satis*b.p.fiyat - a.p.satis*a.p.fiyat) || (b.al-a.al);
       });
       /* yuzde asagi dogru hic artmasin: ustteki urunun yuzdesi alttakinden dusuk gorunmesin */
       for(var y=1;y<liste.length;y++) if(liste[y].eslesme>liste[y-1].eslesme) liste[y].eslesme=liste[y-1].eslesme;
@@ -586,6 +593,7 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
 .rc-s-cip em{font-style:normal;color:#8a93a3;font-size:12px}
 .rc-s-cip.aktif{background:#031c37;border-color:#031c37;color:#fff}
 .rc-s-cip.aktif em{color:#c9d2de}
+.rc-s-cip.rc-s-tum{border-style:dashed;color:#ff5f00;font-weight:600}
 .rc-s-sag{display:flex;align-items:center;gap:12px;margin-left:auto}
 .rc-s-sag label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap}
 .rc-s-sag select{height:36px;border:1px solid #d9dde4;border-radius:6px;padding:0 10px;font:inherit;font-size:13px;color:#031c37;background:#fff}
@@ -712,7 +720,8 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
   }
 
   /* =============================== SONUC SAYFASI =============================== */
-  var SAY={q:null,s:null,kat:new Set(),marka:new Set(),stok:false,sira:'onerilen',adet:40,kok:null};
+  var SAY={q:null,s:null,kat:new Set(),marka:new Set(),stok:false,sira:'onerilen',adet:40,kok:null,acik:{kat:false,marka:false}};
+  var FILTRE_ILK=10;
   function sonucSayfasiMi(){ return location.pathname.replace(/\/$/,'')===AYAR.sayfa.replace(/\/$/,''); }
   function sayfaKok(){
     var main=document.querySelector('main'); if(!main) return null;
@@ -731,7 +740,7 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
       return;
     }
     if(SAY.q!==q){
-      SAY.q=q; SAY.kat=new Set(); SAY.marka=new Set(); SAY.stok=false; SAY.sira='onerilen'; SAY.adet=40;
+      SAY.q=q; SAY.kat=new Set(); SAY.marka=new Set(); SAY.stok=false; SAY.sira='onerilen'; SAY.adet=40; SAY.acik={kat:false,marka:false};
       SAY.s=M.ara(q,null); sayfaIcerik();
       if(AYAR.worker && M.semHazir() && q.trim().length>=2){
         anlamVektoru(q).then(function(e){ if(e && SAY.q===q){ SAY.s=M.ara(q,e); sayfaIcerik(); } });
@@ -756,7 +765,7 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
   }
   function sayac(liste,al){
     var m=new Map(); liste.forEach(function(x){ al(x.p).forEach(function(v){ if(v) m.set(v,(m.get(v)||0)+1); }); });
-    return Array.from(m.entries()).sort(function(a,b){ return b[1]-a[1]; }).slice(0,10);
+    return Array.from(m.entries()).sort(function(a,b){ return b[1]-a[1]; });
   }
   function kart(x,tk){
     var p=x.p, g=gorsel(p,540), ind=p.eski?Math.round((p.eski-p.fiyat)/p.eski*100):0, fv=fiyatVar(p);
@@ -780,9 +789,17 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
     }
     var katlar=sayac(s.liste,function(p){ return p.kat.split('|'); }), markalar=sayac(s.liste,function(p){ return [p.marka]; });
     var cip=function(tur,d,c){ var akt=(tur==='kat'?SAY.kat:SAY.marka).has(d); return '<button type="button" class="rc-s-cip'+(akt?' aktif':'')+'" data-f="'+tur+'" data-d="'+esc(d)+'">'+esc(d)+'<em>'+c+'</em></button>'; };
+    /* ilk 10 + secili olanlar + (markada) oneCikan markalar gorunur; kalani '+N daha' ile acilir */
+    var satir=function(tur,etiket,arr){
+      var set=tur==='kat'?SAY.kat:SAY.marka, acik=SAY.acik[tur];
+      var gor=arr.filter(function(k,i){ return acik || i<FILTRE_ILK || set.has(k[0]) || (tur==='marka' && oneCikanMi(k[0])); });
+      var gizli=arr.length-gor.length;
+      return '<div class="rc-s-satir"><div class="rc-s-etiket">'+etiket+'</div><div class="rc-s-cipler">'+gor.map(function(k){ return cip(tur,k[0],k[1]); }).join('')+
+        (gizli>0?'<button type="button" class="rc-s-cip rc-s-tum" data-ac="'+tur+'">+'+gizli+' daha</button>':(acik&&arr.length>FILTRE_ILK?'<button type="button" class="rc-s-cip rc-s-tum" data-ac="'+tur+'">Daha az</button>':''))+'</div></div>';
+    };
     h+='<div class="rc-s-filtre">';
-    if(katlar.length>1) h+='<div class="rc-s-satir"><div class="rc-s-etiket">Kategori</div><div class="rc-s-cipler">'+katlar.map(function(k){ return cip('kat',k[0],k[1]); }).join('')+'</div></div>';
-    if(markalar.length>1) h+='<div class="rc-s-satir"><div class="rc-s-etiket">Marka</div><div class="rc-s-cipler">'+markalar.map(function(k){ return cip('marka',k[0],k[1]); }).join('')+'</div></div>';
+    if(katlar.length>1) h+=satir('kat','Kategori',katlar);
+    if(markalar.length>1) h+=satir('marka','Marka',markalar);
     h+='<div class="rc-s-satir"><div class="rc-s-sag"><label><input type="checkbox" data-f="stok"'+(SAY.stok?' checked':'')+'> Sadece stoktakiler</label>'+
        '<select data-f="sira"><option value="onerilen">Önerilen</option><option value="satis">Çok satanlar</option>'+(FIYAT_SIRA?'<option value="artan">Fiyat: artan</option><option value="azalan">Fiyat: azalan</option>':'')+'</select></div></div></div>';
     var l=filtreli();
@@ -801,6 +818,7 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
       if(t.matches('[data-f="sira"]')){ SAY.sira=t.value; sayfaIcerik(); }
       return;
     }
+    var ac=t.closest('[data-ac]'); if(ac){ var tr=ac.getAttribute('data-ac'); SAY.acik[tr]=!SAY.acik[tr]; sayfaIcerik(); return; }
     var c=t.closest('.rc-s-cip'); if(c){ var set=c.getAttribute('data-f')==='kat'?SAY.kat:SAY.marka, d=c.getAttribute('data-d'); set.has(d)?set.delete(d):set.add(d); SAY.adet=40; sayfaIcerik(); return; }
     if(t.closest('.rc-s-daha')){ SAY.adet+=40; sayfaIcerik(); return; }
     var dq=t.closest('[data-q]'); if(dq){ sayfaAdres(dq.getAttribute('data-q')); return; }
