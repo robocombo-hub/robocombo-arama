@@ -5,6 +5,9 @@
  * - /pages/arama?q=... sonuc sayfasi: filtre, siralama, "daha fazla"
  * - Ekranda gorunen urunlerin fiyat/stok bilgisi Worker (/canli) uzerinden ikas'tan ANLIK dogrulanir
  * Ayarlar: window.RC_ARAMA = { veri, worker, sayfa, stil, populer, fiyatGoster, fiyatListesi }
+ * v2.14: 'Tukendi' etiketi artik yalnizca ikas'tan ANLIK dogrulanan stokla gosterilir. Dizin (GitHub zamanlamasi
+ *       yuzunden) saatlerce eski kalabiliyor; dizinde stoksuz ama gercekte stokta olan urun dogrulama gelene kadar
+ *       'Tukendi' gorunuyordu (or. Pixhawk Digital Air Speed). Dogrulama gelmeden etiket hic gosterilmez.
  * v2.13: (1) Sonuc sayfasindaki Kategori ve Marka filtreleri ilk 10 ile sinirliydi; az urunlu markalar (or. 'drone motorlari'
  *       aramasinda Masterflight) hic gorunmuyordu. Artik ilk 10'dan sonrasi '+N daha' dugmesiyle acilir; secili filtreler ve
  *       oneCikan markalar her zaman gorunur. (2) oneCikan ayari (varsayilan ['Masterflight']): ayni grupta ve ayni stok
@@ -19,7 +22,7 @@
  *       bos birakiyordu ("Lorem ipsum"). Artik govde hazir olana kadar bekler.
  */
 (function(){
-  var V='[akilli-arama] v2.13';
+  var V='[akilli-arama] v2.14';
   if(window.__rcAra && window.__rcAra.dur) window.__rcAra.dur();
   var AYAR=Object.assign({
     veri:'',                       // https://<kullanici>.github.io/robocombo-arama
@@ -462,6 +465,11 @@
      Dizin saatte bir guncellenir. Ekranda gosterilen urunlerin fiyat ve stogu ayrica
      Worker uzerinden ikas'tan anlik sorulur; dogrulanana kadar fiyat soluk gosterilir. */
   var CANLI_T=new Map(), canliKapali=0, canliUcus=new Set();
+  function tukendiMi(p){                                            /* v2.14: sadece anlik dogrulanmis stok */
+    if(p.stok) return false;
+    if(!AYAR.worker || !p.id) return true;
+    var t=CANLI_T.get(p.id); return !!t && Date.now()-t<600000;
+  }
   function canliTaze(p){
     if(!AYAR.worker || !p.id || Date.now()<canliKapali) return true;
     var t=CANLI_T.get(p.id); return !!t && Date.now()-t<90000;
@@ -669,10 +677,10 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
   function ac(h){ kutuHazirla().innerHTML=h; kutu.classList.add('acik'); secili=-1; konumla(); }
   function urunSatiri(x,tk){
     var p=x.p||x, g=gorsel(p,180);
-    return '<a class="rc-ara-urun'+(p.stok?'':' tukendi')+'" href="/'+esc(p.slug)+'" data-yol="/'+esc(p.slug)+'">'+
+    return '<a class="rc-ara-urun'+(tukendiMi(p)?' tukendi':'')+'" href="/'+esc(p.slug)+'" data-yol="/'+esc(p.slug)+'">'+
       (g?'<img src="'+g+'" alt="" loading="lazy">':'<div class="rc-ara-bos-g"></div>')+
       '<div><div class="rc-ara-ad">'+(tk?vurgula(p.ad,tk):esc(p.ad))+'</div><div class="rc-ara-alt">'+
-      (x.eslesme?'<span class="rc-es">%'+x.eslesme+' eşleşme</span>':'')+esc(p.marka||'')+(p.stok?'':'<span class="rc-tuk">Tükendi</span>')+'</div></div>'+
+      (x.eslesme?'<span class="rc-es">%'+x.eslesme+' eşleşme</span>':'')+esc(p.marka||'')+(tukendiMi(p)?'<span class="rc-tuk">Tükendi</span>':'')+'</div></div>'+
       (AYAR.fiyatGoster?(fiyatVar(p)?'<div class="rc-ara-fiyat'+(canliTaze(p)?'':' rc-bekle')+'">'+(p.eski?'<s>'+fiyat(p.eski)+'</s>':'')+fiyat(p.fiyat)+'</div>':'<div class="rc-ara-fiyat rc-bekle"></div>'):'')+'</a>';
   }
   function aiDurum(s){ return '<span class="rc-ara-ai '+(s==='acik'?'acik':s==='bekle'?'bekle':'')+'"><i></i>'+(s==='acik'?'Akıllı arama':s==='bekle'?'Anlam aranıyor…':'Kelime araması')+'</span>'; }
@@ -769,9 +777,9 @@ body.rc-arama-sayfasi main > :not(#rc-sonuc){display:none!important}
   }
   function kart(x,tk){
     var p=x.p, g=gorsel(p,540), ind=p.eski?Math.round((p.eski-p.fiyat)/p.eski*100):0, fv=fiyatVar(p);
-    return '<a class="rc-kart'+(p.stok?'':' tukendi')+'" href="/'+esc(p.slug)+'" data-yol="/'+esc(p.slug)+'">'+
+    return '<a class="rc-kart'+(tukendiMi(p)?' tukendi':'')+'" href="/'+esc(p.slug)+'" data-yol="/'+esc(p.slug)+'">'+
       '<div class="rc-kart-g">'+(g?'<img src="'+g+'" alt="" loading="lazy">':'')+
-        (x.eslesme?'<span class="rc-es">%'+x.eslesme+' eşleşme</span>':'')+(p.stok?'':'<span class="rc-kart-tuk">Tükendi</span>')+'</div>'+
+        (x.eslesme?'<span class="rc-es">%'+x.eslesme+' eşleşme</span>':'')+(tukendiMi(p)?'<span class="rc-kart-tuk">Tükendi</span>':'')+'</div>'+
       '<div class="rc-kart-b"><div class="rc-kart-marka">'+esc(p.marka||'')+'</div><div class="rc-kart-ad">'+vurgula(p.ad,tk)+'</div>'+
       (AYAR.fiyatGoster?(fv?'<div class="rc-kart-f'+(canliTaze(p)?'':' rc-bekle')+'">'+(ind>0?'<span class="rc-kart-ind">%'+ind+'</span>':'')+'<div>'+(p.eski?'<s>'+fiyat(p.eski)+'</s>':'')+'<b>'+fiyat(p.fiyat)+'</b></div></div>':'<div class="rc-kart-f rc-bekle"></div>'):'')+'</div></a>';
   }
